@@ -86,14 +86,11 @@ def vancouver_now():
         from zoneinfo import ZoneInfo
         return utc.astimezone(ZoneInfo("America/Vancouver"))
     except Exception:  # no tz database (e.g. Windows without tzdata)
-        # Pacific DST: 2nd Sunday of March 10:00 UTC -> 1st Sunday of Nov 09:00 UTC
-        y = utc.year
-        mar = dt.datetime(y, 3, 8, 10, tzinfo=dt.timezone.utc)
-        mar += dt.timedelta(days=(6 - mar.weekday()) % 7)
-        nov = dt.datetime(y, 11, 1, 9, tzinfo=dt.timezone.utc)
-        nov += dt.timedelta(days=(6 - nov.weekday()) % 7)
-        hours = -7 if mar <= utc < nov else -8
-        return utc.astimezone(dt.timezone(dt.timedelta(hours=hours)))
+        # Don't guess BC's clock rules (they have changed); use UTC, which is
+        # always correct. `pip install tzdata` gives Vancouver time locally.
+        print("note: no time zone database; timestamps in UTC "
+              "(pip install tzdata for Vancouver time)", flush=True)
+        return utc
 
 
 def iso(t):
@@ -404,9 +401,11 @@ def main():
     data_changed |= old_stations != stations_out
 
     def errors(src):
-        # lastAttempt is included so the 6-hour clock for EC/SNOTEL is saved.
-        return {k: (v.get("ok"), v.get("lastError"), v.get("stale"), v.get("lastAttempt"))
-                for k, v in src.items()}
+        # lastAttempt of the 6-hourly sources is included so their clock is
+        # saved; DriveBC's (every run) is not, or every run would commit.
+        return {k: (v.get("ok"), v.get("lastError"), v.get("stale"),
+                    v.get("lastAttempt") if STATIONS[k]["kind"] in SLOW_KINDS else None)
+                for k, v in src.items() if k in STATIONS}
     status_changed = errors(old_status) != errors(status)
 
     if data_changed or status_changed:

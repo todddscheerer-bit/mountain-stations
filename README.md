@@ -51,8 +51,8 @@ The last 60 days for every station, one object:
   these with a lag, so recent days are often `null` at first; a later
   value replaces the `null`.
 - **swob-realtime** (blowdown, greatbear): built from the hourly readings,
-  grouped by **UTC date** (a UTC date runs 5 pm to 5 pm Vancouver time
-  in winter, so it holds one night and the next afternoon). `max`, `min`,
+  grouped by **UTC date** (a UTC date runs 5 pm to 5 pm Vancouver time,
+  so it holds one night and the next afternoon). `max`, `min`,
   `n` = number of readings, `complete` = `true` when `n >= 20`.
 - **DriveBC** (cayoosh, coqsummit): built the same way as swob, by UTC
   date, from the hourly readings, but `complete` = `true` when `n >= 18`,
@@ -110,6 +110,13 @@ Locally, from the repository root:
 ```sh
 python logger.py          # DriveBC, plus EC/SNOTEL if 6 h have passed
 python logger.py --all    # fetch everything now
+```
+
+Timestamps use America/Vancouver time from Python's time zone database.
+On Windows, install it first (`pip install tzdata`), or local runs write
+timestamps in UTC instead.
+
+```sh
 git add data && git commit -m "Manual update" && git push
 ```
 

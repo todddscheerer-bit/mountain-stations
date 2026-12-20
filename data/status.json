@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-19T23:14:45-08:00",
+ "updatedAt": "2026-12-20T00:15:17-07:00",
  "sources": {
   "lillooet": {
    "source": "Environment Canada climate-daily",
@@ -74,8 +74,8 @@
   },
   "cayoosh": {
    "source": "DriveBC (BC Ministry of Transportation)",
-   "lastAttempt": "2026-12-19T23:14:45-08:00",
-   "lastSuccess": "2026-12-19T23:14:45-08:00",
+   "lastAttempt": "2026-12-20T00:15:17-07:00",
+   "lastSuccess": "2026-12-20T00:15:17-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 1,
@@ -87,8 +87,8 @@
   },
   "coqsummit": {
    "source": "DriveBC (BC Ministry of Transportation)",
-   "lastAttempt": "2026-12-19T23:14:45-08:00",
-   "lastSuccess": "2026-12-19T23:14:45-08:00",
+   "lastAttempt": "2026-12-20T00:15:17-07:00",
+   "lastSuccess": "2026-12-20T00:15:17-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 1,

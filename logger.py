@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Mountain weather-station logger.
+
+Fetches recent readings from Environment Canada (daily climate + live SWOB
+stations) and the Harts Pass SNOTEL site, merges them into the files under
+data/, and never deletes earlier data. Standard library only.
+
+Usage:  python logger.py            (run from the repository root)
+"""
+import csv
+import datetime as dt
+import io
+import json
+import os
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(ROOT, "data")
+HISTORY = os.path.join(DATA, "history")
+HOURLY = os.path.join(DATA, "hourly")
+
+TIMEOUT = 60          # seconds per HTTP request
+RETRIES = 2           # extra attempts after the first one
+RETRY_WAIT = 30       # seconds between attempts
+KEEP_DAYS = 60        # days of obs kept in stations.json
+COMPLETE_N = 20       # hourly readings needed for a complete UTC day
+USER_AGENT = "mountain-stations-logger/1.0"
+
+EC_DAILY = (
+    "https://api.weather.gc.ca/collections/climate-daily/items"
+    "?CLIMATE_IDENTIFIER={id}&datetime={start}/{end}&f=json&skipGeometry=true"
+    "&limit=20&properties=LOCAL_DATE,MIN_TEMPERATURE,MAX_TEMPERATURE,TOTAL_PRECIPITATION"
+)
+EC_SWOB = (
+    "https://api.weather.gc.ca/collections/swob-realtime/items"
+    "?msc_id-value={id}&f=json&limit=200&skipGeometry=true&properties=date_tm-value,air_temp"
+)
+SNOTEL = (
+    "https://wcc.sc.egov.usda.gov/reportGenerator/view_csv/"
+    "customMultiTimeSeriesGroupByStationReport/daily/{id}/-14,0/"
+    "SNWD::value,TMAX::value,TMIN::value"
+)
+
+# station id -> metadata. "kind" decides how it is fetched and stored.
+STATIONS = {
+    "lillooet":  {"name": "Lillooet", "elev": 240, "kind": "ec_daily", "code": "1114619"},
+    "pemberton": {"name": "Pemberton", "elev": 204, "kind": "ec_daily", "code": "1086082"},
+    "callaghan": {"name": "Callaghan Valley", "elev": 884, "kind": "ec_daily", "code": "1101300"},
+    "squamish":  {"name": "Squamish Airport", "elev": 54, "kind": "ec_daily", "code": "10476F0"},
+    "blowdown":  {"name": "Blowdown Peak", "elev": 2320, "kind": "ec_swob", "code": "BC_TRAN_26221"},
+    "greatbear": {"name": "Great Bear", "elev": 1710, "kind": "ec_swob", "code": "BC_TRAN_25225"},
+    "hartspass": {"name": "Harts Pass SNOTEL", "elev": 1978, "kind": "snotel", "code": "515:WA:SNTL"},
+}
+SOURCE_LABEL = {
+    "ec_daily": "Environment Canada climate-daily",
+    "ec_swob": "Environment Canada swob-realtime",
+    "snotel": "USDA NRCS SNOTEL",
+}
+FIELDS = {
+    "ec_daily": ["d", "max", "min", "p"],
+    "ec_swob": ["d", "max", "min", "n", "complete"],
+    "snotel": ["d", "max", "min", "hs"],
+}
+
+
+# ---------------------------------------------------------------- time
+def vancouver_now():
+    """Current time in America/Vancouver, as an aware datetime."""
+    utc = dt.datetime.now(dt.timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        return utc.astimezone(ZoneInfo("America/Vancouver"))
+    except Exception:  # no tz database (e.g. Windows without tzdata)
+        # Pacific DST: 2nd Sunday of March 10:00 UTC -> 1st Sunday of Nov 09:00 UTC
+        y = utc.year
+        mar = dt.datetime(y, 3, 8, 10, tzinfo=dt.timezone.utc)
+        mar += dt.timedelta(days=(6 - mar.weekday()) % 7)
+        nov = dt.datetime(y, 11, 1, 9, tzinfo=dt.timezone.utc)
+        nov += dt.timedelta(days=(6 - nov.weekday()) % 7)
+        hours = -7 if mar <= utc < nov else -8
+        return utc.astimezone(dt.timezone(dt.timedelta(hours=hours)))
+
+
+def iso(t):
+    return t.replace(microsecond=0).isoformat()
+
+
+# ---------------------------------------------------------------- http
+def fetch(url, log):
+    last = None
+    for attempt in range(RETRIES + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                return r.read().decode("utf-8-sig")
+        except Exception as e:  # network error, timeout, HTTP error
+            last = e
+            log(f"  attempt {attempt + 1} failed: {e}")
+            if attempt < RETRIES:
+                time.sleep(RETRY_WAIT)
+    raise RuntimeError(f"{type(last).__name__}: {last}")
+
+
+# ---------------------------------------------------------------- files
+def read_csv(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def write_if_changed(path, text):
+    """Write text to path only if it differs. Returns True if written."""
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    return True
+
+
+def csv_text(fields, rows):
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=fields, lineterminator="\n")
+    w.writeheader()
+    for r in rows:
+        w.writerow({k: "" if r.get(k) is None else r.get(k) for k in fields})
+    return buf.getvalue()
+
+
+def num(v, kind=float):
+    if v is None or v == "":
+        return None
+    if isinstance(v, bool):
+        return v
+    try:
+        x = float(v)
+    except ValueError:
+        return None
+    return int(round(x)) if kind is int else x
+
+
+def parse_history_row(row, kind):
+    out = {"d": row["d"]}
+    for k in FIELDS[kind][1:]:
+        v = row.get(k, "")
+        if k == "complete":
+            out[k] = None if v == "" else v.lower() == "true"
+        elif k in ("n", "hs"):
+            out[k] = num(v, int)
+        else:
+            out[k] = num(v)
+    return out
+
+
+def merge_days(old, new):
+    """Merge daily records by date. A new non-null value wins; a new null
+    never erases an older value. Nothing is ever removed."""
+    by_d = {r["d"]: dict(r) for r in old}
+    for r in new:
+        cur = by_d.setdefault(r["d"], {"d": r["d"]})
+        for k, v in r.items():
+            if v is not None or k not in cur:
+                cur[k] = v
+    return [by_d[d] for d in sorted(by_d)]
+
+
+# ---------------------------------------------------------------- sources
+def parse_ec_daily(text):
+    out = []
+    for f in json.loads(text).get("features", []):
+        p = f.get("properties", {})
+        d = (p.get("LOCAL_DATE") or "")[:10]
+        if not d:
+            continue
+        out.append({"d": d, "max": num(p.get("MAX_TEMPERATURE")),
+                    "min": num(p.get("MIN_TEMPERATURE")),
+                    "p": num(p.get("TOTAL_PRECIPITATION"))})
+    return out
+
+
+def fetch_swob(st, log):
+    """Fetch all hourly readings, following 'next' links if the feed pages."""
+    url = EC_SWOB.format(id=st["code"])
+    readings = []
+    for _ in range(20):  # page cap
+        data = json.loads(fetch(url, log))
+        for f in data.get("features", []):
+            p = f.get("properties", {})
+            ts = p.get("date_tm-value")
+            if ts:
+                ts = ts.replace(".000Z", "Z")
+                readings.append({"ts": ts, "air_temp": num(p.get("air_temp"))})
+        nxt = [l["href"] for l in data.get("links", []) if l.get("rel") == "next"]
+        if not nxt or not data.get("features"):
+            break
+        url = nxt[0]
+    return readings
+
+
+def merge_hourly(sid, new):
+    path = os.path.join(HOURLY, f"{sid}.csv")
+    by_ts = {r["ts"]: {"ts": r["ts"], "air_temp": num(r["air_temp"])} for r in read_csv(path)}
+    for r in new:
+        if r["air_temp"] is not None or r["ts"] not in by_ts:
+            by_ts[r["ts"]] = r
+    rows = [by_ts[k] for k in sorted(by_ts)]
+    changed = write_if_changed(path, csv_text(["ts", "air_temp"], rows))
+    return rows, changed
+
+
+def daily_from_hourly(rows):
+    days = {}
+    for r in rows:
+        if r["air_temp"] is None:
+            continue
+        days.setdefault(r["ts"][:10], []).append(r["air_temp"])
+    return [{"d": d, "max": max(v), "min": min(v), "n": len(v),
+             "complete": len(v) >= COMPLETE_N} for d, v in sorted(days.items())]
+
+
+def parse_snotel(text):
+    lines = [l for l in text.splitlines() if l.strip() and not l.startswith("#")]
+    out = []
+    for row in csv.reader(lines[1:]):  # first line is the header
+        if not row or len(row) < 4:
+            continue
+        d, snwd, tmax, tmin = row[:4]
+        snwd, tmax, tmin = num(snwd), num(tmax), num(tmin)
+        out.append({
+            "d": d,
+            "max": None if tmax is None else round((tmax - 32) * 5 / 9, 1),
+            "min": None if tmin is None else round((tmin - 32) * 5 / 9, 1),
+            "hs": None if snwd is None else int(round(snwd * 2.54)),
+        })
+    return out
+
+
+# ---------------------------------------------------------------- main
+def main():
+    now = vancouver_now()
+    today = now.date()
+    log = lambda m: print(m, flush=True)
+
+    status_path = os.path.join(DATA, "status.json")
+    old_status = {}
+    if os.path.exists(status_path):
+        with open(status_path, encoding="utf-8") as f:
+            old_status = json.load(f).get("sources", {})
+
+    status, stations_out, data_changed = {}, {}, False
+    cutoff = (today - dt.timedelta(days=KEEP_DAYS - 1)).isoformat()
+
+    for sid, st in STATIONS.items():
+        kind = st["kind"]
+        hist_path = os.path.join(HISTORY, f"{sid}.csv")
+        history = [parse_history_row(r, kind) for r in read_csv(hist_path)]
+        prev = old_status.get(sid, {})
+        s = {"source": SOURCE_LABEL[kind], "lastSuccess": prev.get("lastSuccess"),
+             "lastError": prev.get("lastError"), "lastErrorAt": prev.get("lastErrorAt"),
+             "days": prev.get("days"), "ok": False}
+        log(f"{sid}: fetching ({SOURCE_LABEL[kind]})")
+        try:
+            if kind == "ec_daily":
+                start = (today - dt.timedelta(days=14)).isoformat()
+                new = parse_ec_daily(fetch(EC_DAILY.format(
+                    id=st["code"], start=start, end=today.isoformat()), log))
+            elif kind == "ec_swob":
+                readings = fetch_swob(st, log)
+                rows, ch = merge_hourly(sid, readings)
+                data_changed |= ch
+                new = daily_from_hourly(rows)
+                s["readings"] = len(readings)
+                s["latestReading"] = rows[-1]["ts"] if rows else None
+                fresh = {r["ts"][:10] for r in readings}
+                s["days"] = len(fresh)
+            else:
+                new = parse_snotel(fetch(SNOTEL.format(id=st["code"]), log))
+            if kind != "ec_swob":
+                s["days"] = len(new)
+            history = merge_days(history, new)
+            s["ok"] = True
+            s["lastSuccess"] = iso(now)
+            log(f"  ok: {s['days']} days returned")
+        except Exception as e:
+            s["days"] = 0
+            s["lastError"] = str(e)[:500]
+            s["lastErrorAt"] = iso(now)
+            log(f"  FAILED, keeping old data: {e}")
+        data_changed |= write_if_changed(hist_path, csv_text(FIELDS[kind], history))
+        status[sid] = s
+        stations_out[sid] = {"name": st["name"], "elev": st["elev"],
+                             "source": SOURCE_LABEL[kind],
+                             "obs": [r for r in history if r["d"] >= cutoff]}
+
+    # stations.json: compare without the timestamp so a run that found
+    # nothing new leaves the file (and the repo) untouched.
+    st_path = os.path.join(DATA, "stations.json")
+    old_stations = None
+    if os.path.exists(st_path):
+        with open(st_path, encoding="utf-8") as f:
+            old_stations = json.load(f).get("stations")
+    data_changed |= old_stations != stations_out
+
+    def errors(src):
+        return {k: (v.get("ok"), v.get("lastError")) for k, v in src.items()}
+    status_changed = errors(old_status) != errors(status)
+
+    if data_changed or status_changed:
+        write_if_changed(st_path, json.dumps(
+            {"updatedAt": iso(now), "stations": stations_out}, indent=1) + "\n")
+        write_if_changed(status_path, json.dumps(
+            {"updatedAt": iso(now), "sources": status}, indent=1) + "\n")
+        log("data/ updated")
+    else:
+        log("nothing changed; files left as they were")
+    # Exit 0 even if sources failed: failures are recorded in status.json.
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

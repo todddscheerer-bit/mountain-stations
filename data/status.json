@@ -1,0 +1,65 @@
+{
+ "updatedAt": "2026-12-19T22:50:34-08:00",
+ "sources": {
+  "lillooet": {
+   "source": "Environment Canada climate-daily",
+   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastError": null,
+   "lastErrorAt": null,
+   "days": 15,
+   "ok": true
+  },
+  "pemberton": {
+   "source": "Environment Canada climate-daily",
+   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastError": null,
+   "lastErrorAt": null,
+   "days": 15,
+   "ok": true
+  },
+  "callaghan": {
+   "source": "Environment Canada climate-daily",
+   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastError": null,
+   "lastErrorAt": null,
+   "days": 15,
+   "ok": true
+  },
+  "squamish": {
+   "source": "Environment Canada climate-daily",
+   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastError": null,
+   "lastErrorAt": null,
+   "days": 15,
+   "ok": true
+  },
+  "blowdown": {
+   "source": "Environment Canada swob-realtime",
+   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastError": null,
+   "lastErrorAt": null,
+   "days": 1,
+   "ok": true,
+   "readings": 24,
+   "latestReading": "2026-12-15T23:00:00Z"
+  },
+  "greatbear": {
+   "source": "Environment Canada swob-realtime",
+   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastError": null,
+   "lastErrorAt": null,
+   "days": 1,
+   "ok": true,
+   "readings": 24,
+   "latestReading": "2026-12-15T23:00:00Z"
+  },
+  "hartspass": {
+   "source": "USDA NRCS SNOTEL",
+   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastError": "HTTPError: HTTP Error 404: Not Found",
+   "lastErrorAt": "2026-12-19T22:50:06-08:00",
+   "days": 14,
+   "ok": true
+  }
+ }
+}

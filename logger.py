@@ -36,8 +36,11 @@ EC_DAILY = (
 )
 EC_SWOB = (
     "https://api.weather.gc.ca/collections/swob-realtime/items"
-    "?msc_id-value={id}&f=json&limit=200&skipGeometry=true&properties=date_tm-value,air_temp"
+    "?msc_id-value={id}&f=json&limit=200&skipGeometry=true"
+    "&sortby=-date_tm-value&properties=date_tm-value,air_temp"
 )
+SWOB_WINDOW_H = 48    # hours of hourly readings requested each run
+STALE_H = 36          # latest reading older than this -> station not ok
 SNOTEL = (
     "https://wcc.sc.egov.usda.gov/reportGenerator/view_csv/"
     "customMultiTimeSeriesGroupByStationReport/daily/{id}/-14,0/"
@@ -185,8 +188,19 @@ def parse_ec_daily(text):
 
 
 def fetch_swob(st, log):
-    """Fetch all hourly readings, following 'next' links if the feed pages."""
-    url = EC_SWOB.format(id=st["code"])
+    """Fetch the last SWOB_WINDOW_H hours of readings, newest first,
+    following 'next' links. If the window is empty, fetch whatever the feed
+    still holds for the station so we can report its newest reading."""
+    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=SWOB_WINDOW_H))
+    base = EC_SWOB.format(id=st["code"])
+    readings = swob_pages(base + "&datetime=" + since.strftime("%Y-%m-%dT%H:%M:%SZ") + "/..", log)
+    if not readings:
+        log(f"  no readings in the last {SWOB_WINDOW_H} h; checking newest in feed")
+        readings = swob_pages(base, log)
+    return readings
+
+
+def swob_pages(url, log):
     readings = []
     for _ in range(20):  # page cap
         data = json.loads(fetch(url, log))
@@ -275,10 +289,12 @@ def main():
                 rows, ch = merge_hourly(sid, readings)
                 data_changed |= ch
                 new = daily_from_hourly(rows)
+                api_newest = max((r["ts"] for r in readings), default=None)
+                log(f"  newest date_tm-value from API: {api_newest} ({len(readings)} readings)")
                 s["readings"] = len(readings)
+                s["apiNewest"] = api_newest
                 s["latestReading"] = rows[-1]["ts"] if rows else None
-                fresh = {r["ts"][:10] for r in readings}
-                s["days"] = len(fresh)
+                s["days"] = len({r["ts"][:10] for r in readings})
             else:
                 new = parse_snotel(fetch(SNOTEL.format(id=st["code"]), log))
             if kind != "ec_swob":
@@ -287,6 +303,20 @@ def main():
             s["ok"] = True
             s["lastSuccess"] = iso(now)
             log(f"  ok: {s['days']} days returned")
+            if kind == "ec_swob":
+                latest = s["latestReading"]
+                age_h = None
+                if latest:
+                    t = dt.datetime.strptime(latest, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+                    age_h = (dt.datetime.now(dt.timezone.utc) - t).total_seconds() / 3600
+                if age_h is None or age_h > STALE_H:
+                    # Fixed wording (no running age) so the note does not
+                    # change, and commit, on every run while a station is down.
+                    s["ok"] = False
+                    s["stale"] = (f"no reading newer than {latest} (over {STALE_H} h old); "
+                                  "the feed has nothing newer for this station")
+                    log(f"  STALE: latest reading {latest}"
+                        + ("" if age_h is None else f", {age_h:.0f} h old"))
         except Exception as e:
             s["days"] = 0
             s["lastError"] = str(e)[:500]
@@ -308,7 +338,7 @@ def main():
     data_changed |= old_stations != stations_out
 
     def errors(src):
-        return {k: (v.get("ok"), v.get("lastError")) for k, v in src.items()}
+        return {k: (v.get("ok"), v.get("lastError"), v.get("stale")) for k, v in src.items()}
     status_changed = errors(old_status) != errors(status)
 
     if data_changed or status_changed:

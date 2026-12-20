@@ -60,8 +60,15 @@ Every hourly reading for the swob stations: `ts` (UTC) and `air_temp`
 Per station: `source`, `ok` (did the last run succeed), `lastSuccess`,
 `lastError` and `lastErrorAt`, and `days` (days of data the last run
 returned; 0 if it failed). The swob stations also have `readings` (hourly
-readings returned) and `latestReading` (newest timestamp on file), which
-shows quickly when a station has stopped reporting.
+readings returned), `apiNewest` (newest `date_tm-value` the API returned
+this run) and `latestReading` (newest timestamp on file).
+
+Each run asks the swob feed for the last 48 hours, newest first
+(`sortby=-date_tm-value`), following `next` links. If that window is
+empty it fetches whatever the feed still has, so `apiNewest` always shows
+the station's newest reading. If `latestReading` is more than 36 hours
+old, `ok` is `false` and a `stale` note is added: the request worked, but
+the station (or the feed) has stopped reporting.
 
 The file is rewritten when the data changed or a source started or stopped
 failing, so a run that found nothing new commits nothing; `lastSuccess`

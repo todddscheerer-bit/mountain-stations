@@ -1,9 +1,9 @@
 {
- "updatedAt": "2026-12-19T22:50:34-08:00",
+ "updatedAt": "2026-12-19T23:04:29-08:00",
  "sources": {
   "lillooet": {
    "source": "Environment Canada climate-daily",
-   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastSuccess": "2026-12-19T23:04:29-08:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 15,
@@ -11,7 +11,7 @@
   },
   "pemberton": {
    "source": "Environment Canada climate-daily",
-   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastSuccess": "2026-12-19T23:04:29-08:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 15,
@@ -19,7 +19,7 @@
   },
   "callaghan": {
    "source": "Environment Canada climate-daily",
-   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastSuccess": "2026-12-19T23:04:29-08:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 15,
@@ -27,7 +27,7 @@
   },
   "squamish": {
    "source": "Environment Canada climate-daily",
-   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastSuccess": "2026-12-19T23:04:29-08:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 15,
@@ -35,27 +35,31 @@
   },
   "blowdown": {
    "source": "Environment Canada swob-realtime",
-   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastSuccess": "2026-12-19T23:04:29-08:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 1,
-   "ok": true,
+   "ok": false,
    "readings": 24,
-   "latestReading": "2026-12-15T23:00:00Z"
+   "apiNewest": "2026-12-15T23:00:00Z",
+   "latestReading": "2026-12-15T23:00:00Z",
+   "stale": "no reading newer than 2026-12-15T23:00:00Z (over 36 h old); the feed has nothing newer for this station"
   },
   "greatbear": {
    "source": "Environment Canada swob-realtime",
-   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastSuccess": "2026-12-19T23:04:29-08:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 1,
-   "ok": true,
+   "ok": false,
    "readings": 24,
-   "latestReading": "2026-12-15T23:00:00Z"
+   "apiNewest": "2026-12-15T23:00:00Z",
+   "latestReading": "2026-12-15T23:00:00Z",
+   "stale": "no reading newer than 2026-12-15T23:00:00Z (over 36 h old); the feed has nothing newer for this station"
   },
   "hartspass": {
    "source": "USDA NRCS SNOTEL",
-   "lastSuccess": "2026-12-19T22:50:34-08:00",
+   "lastSuccess": "2026-12-19T23:04:29-08:00",
    "lastError": "HTTPError: HTTP Error 404: Not Found",
    "lastErrorAt": "2026-12-19T22:50:06-08:00",
    "days": 14,

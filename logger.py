@@ -26,7 +26,8 @@ TIMEOUT = 60          # seconds per HTTP request
 RETRIES = 2           # extra attempts after the first one
 RETRY_WAIT = 30       # seconds between attempts
 KEEP_DAYS = 60        # days of obs kept in stations.json
-COMPLETE_N = 20       # hourly readings needed for a complete UTC day
+COMPLETE_N = {"ec_swob": 20, "drivebc": 18}  # readings for a complete UTC day
+SLOW_EVERY_H = 6      # EC + SNOTEL are fetched at most every 6 h; DriveBC every run
 USER_AGENT = "mountain-stations-logger/1.0"
 
 EC_DAILY = (
@@ -46,6 +47,8 @@ SNOTEL = (
     "customMultiTimeSeriesGroupByStationReport/daily/{id}/-14,0/"
     "SNWD::value,TMAX::value,TMIN::value"
 )
+DRIVEBC = "https://drivebc.ca/api/weather/current/"   # all stations, latest reading
+DRIVEBC_NOTE = "DriveBC gives air temperature in whole degrees only"
 
 # station id -> metadata. "kind" decides how it is fetched and stored.
 STATIONS = {
@@ -56,17 +59,23 @@ STATIONS = {
     "blowdown":  {"name": "Blowdown Peak", "elev": 2320, "kind": "ec_swob", "code": "BC_TRAN_26221"},
     "greatbear": {"name": "Great Bear", "elev": 1710, "kind": "ec_swob", "code": "BC_TRAN_25225"},
     "hartspass": {"name": "Harts Pass SNOTEL", "elev": 1978, "kind": "snotel", "code": "515:WA:SNTL"},
+    "cayoosh":   {"name": "Cayoosh Summit", "elev": 1250, "kind": "drivebc", "code": "26224"},
+    "coqsummit": {"name": "Coquihalla Summit", "elev": 1230, "kind": "drivebc", "code": "25221"},
 }
 SOURCE_LABEL = {
     "ec_daily": "Environment Canada climate-daily",
     "ec_swob": "Environment Canada swob-realtime",
     "snotel": "USDA NRCS SNOTEL",
+    "drivebc": "DriveBC (BC Ministry of Transportation)",
 }
 FIELDS = {
     "ec_daily": ["d", "max", "min", "p"],
     "ec_swob": ["d", "max", "min", "n", "complete"],
     "snotel": ["d", "max", "min", "hs"],
+    "drivebc": ["d", "max", "min", "n", "complete"],
 }
+HOURLY_KINDS = ("ec_swob", "drivebc")
+SLOW_KINDS = ("ec_daily", "ec_swob", "snotel")
 
 
 # ---------------------------------------------------------------- time
@@ -228,14 +237,34 @@ def merge_hourly(sid, new):
     return rows, changed
 
 
-def daily_from_hourly(rows):
+def daily_from_hourly(rows, complete_n):
     days = {}
     for r in rows:
         if r["air_temp"] is None:
             continue
         days.setdefault(r["ts"][:10], []).append(r["air_temp"])
     return [{"d": d, "max": max(v), "min": min(v), "n": len(v),
-             "complete": len(v) >= COMPLETE_N} for d, v in sorted(days.items())]
+             "complete": len(v) >= complete_n} for d, v in sorted(days.items())]
+
+
+def parse_drivebc(text, code):
+    """Return the station's latest reading as [{"ts", "air_temp"}], stamped
+    with DriveBC's own observation time (converted to UTC), not fetch time."""
+    for s in json.loads(text):
+        if str(s.get("code")) != code:
+            continue
+        issued = s.get("issuedUtc")
+        if not issued:
+            return []
+        t = dt.datetime.fromisoformat(issued)
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=dt.timezone.utc)
+        t = t.astimezone(dt.timezone.utc)
+        if t > dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=10):
+            raise ValueError(f"observation time {issued} is in the future")
+        return [{"ts": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                 "air_temp": num(s.get("air_temperature"))}]
+    raise ValueError(f"station {code} not in DriveBC feed")
 
 
 def parse_snotel(text):
@@ -260,6 +289,29 @@ def main():
     now = vancouver_now()
     today = now.date()
     log = lambda m: print(m, flush=True)
+    force_all = "--all" in sys.argv[1:]
+    drivebc_cache = {}
+
+    def drivebc_text():
+        # One request serves every DriveBC station; a failure is cached too
+        # so it is only retried once per run.
+        if "text" not in drivebc_cache:
+            try:
+                drivebc_cache["text"] = fetch(DRIVEBC, log)
+            except Exception as e:
+                drivebc_cache["text"] = e
+        if isinstance(drivebc_cache["text"], Exception):
+            raise drivebc_cache["text"]
+        return drivebc_cache["text"]
+
+    def slow_due(prev):
+        """EC and SNOTEL run at most every SLOW_EVERY_H hours (with 30 min
+        slack for late cron starts), always on --all or if never attempted."""
+        last = prev.get("lastAttempt")
+        if force_all or not last:
+            return True
+        age = now - dt.datetime.fromisoformat(last)
+        return age >= dt.timedelta(hours=SLOW_EVERY_H) - dt.timedelta(minutes=30)
 
     status_path = os.path.join(DATA, "status.json")
     old_status = {}
@@ -275,35 +327,49 @@ def main():
         hist_path = os.path.join(HISTORY, f"{sid}.csv")
         history = [parse_history_row(r, kind) for r in read_csv(hist_path)]
         prev = old_status.get(sid, {})
-        s = {"source": SOURCE_LABEL[kind], "lastSuccess": prev.get("lastSuccess"),
+        if kind in SLOW_KINDS and not slow_due(prev):
+            log(f"{sid}: skipped, last fetched {prev.get('lastAttempt')} "
+                f"(every {SLOW_EVERY_H} h)")
+            status[sid] = prev
+            stations_out[sid] = {"name": st["name"], "elev": st["elev"],
+                                 "source": SOURCE_LABEL[kind],
+                                 "obs": [r for r in history if r["d"] >= cutoff]}
+            continue
+        s = {"source": SOURCE_LABEL[kind], "lastAttempt": iso(now),
+             "lastSuccess": prev.get("lastSuccess"),
              "lastError": prev.get("lastError"), "lastErrorAt": prev.get("lastErrorAt"),
              "days": prev.get("days"), "ok": False}
+        if kind == "drivebc":
+            s["note"] = DRIVEBC_NOTE
         log(f"{sid}: fetching ({SOURCE_LABEL[kind]})")
         try:
             if kind == "ec_daily":
                 start = (today - dt.timedelta(days=14)).isoformat()
                 new = parse_ec_daily(fetch(EC_DAILY.format(
                     id=st["code"], start=start, end=today.isoformat()), log))
-            elif kind == "ec_swob":
-                readings = fetch_swob(st, log)
+            elif kind in HOURLY_KINDS:
+                if kind == "ec_swob":
+                    readings = fetch_swob(st, log)
+                else:
+                    readings = parse_drivebc(drivebc_text(), st["code"])
                 rows, ch = merge_hourly(sid, readings)
                 data_changed |= ch
-                new = daily_from_hourly(rows)
+                new = daily_from_hourly(rows, COMPLETE_N[kind])
                 api_newest = max((r["ts"] for r in readings), default=None)
-                log(f"  newest date_tm-value from API: {api_newest} ({len(readings)} readings)")
+                log(f"  newest observation time from source: {api_newest} ({len(readings)} readings)")
                 s["readings"] = len(readings)
                 s["apiNewest"] = api_newest
                 s["latestReading"] = rows[-1]["ts"] if rows else None
                 s["days"] = len({r["ts"][:10] for r in readings})
             else:
                 new = parse_snotel(fetch(SNOTEL.format(id=st["code"]), log))
-            if kind != "ec_swob":
+            if kind not in HOURLY_KINDS:
                 s["days"] = len(new)
             history = merge_days(history, new)
             s["ok"] = True
             s["lastSuccess"] = iso(now)
             log(f"  ok: {s['days']} days returned")
-            if kind == "ec_swob":
+            if kind in HOURLY_KINDS:
                 latest = s["latestReading"]
                 age_h = None
                 if latest:
@@ -338,7 +404,9 @@ def main():
     data_changed |= old_stations != stations_out
 
     def errors(src):
-        return {k: (v.get("ok"), v.get("lastError"), v.get("stale")) for k, v in src.items()}
+        # lastAttempt is included so the 6-hour clock for EC/SNOTEL is saved.
+        return {k: (v.get("ok"), v.get("lastError"), v.get("stale"), v.get("lastAttempt"))
+                for k, v in src.items()}
     status_changed = errors(old_status) != errors(status)
 
     if data_changed or status_changed:

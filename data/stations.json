@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-19T23:04:29-08:00",
+ "updatedAt": "2026-12-19T23:14:45-08:00",
  "stations": {
   "lillooet": {
    "name": "Lillooet",
@@ -505,6 +505,34 @@
      "max": -1.5,
      "min": -6.9,
      "hs": 193
+    }
+   ]
+  },
+  "cayoosh": {
+   "name": "Cayoosh Summit",
+   "elev": 1250,
+   "source": "DriveBC (BC Ministry of Transportation)",
+   "obs": [
+    {
+     "d": "2026-12-20",
+     "max": -7.0,
+     "min": -7.0,
+     "n": 1,
+     "complete": false
+    }
+   ]
+  },
+  "coqsummit": {
+   "name": "Coquihalla Summit",
+   "elev": 1230,
+   "source": "DriveBC (BC Ministry of Transportation)",
+   "obs": [
+    {
+     "d": "2026-12-20",
+     "max": -7.0,
+     "min": -8.0,
+     "n": 2,
+     "complete": false
     }
    ]
   }

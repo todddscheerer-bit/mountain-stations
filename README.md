@@ -2,9 +2,11 @@
 
 A small logger for valley and mountain weather stations around the
 Sea-to-Sky / Coast Mountains and the North Cascades. A GitHub Actions
-workflow runs `logger.py` every 6 hours (`17 */6 * * *` UTC), merges new
+workflow runs `logger.py` every hour (`17 * * * *` UTC), merges new
 readings into the files under `data/`, and commits only when something
-changed. Earlier data is never deleted.
+changed. DriveBC is fetched on every run; Environment Canada and SNOTEL
+are fetched only when 6 hours have passed since their last fetch, so
+they are not hit more often than before. Earlier data is never deleted.
 
 Python 3.9+, standard library only.
 
@@ -19,6 +21,14 @@ Python 3.9+, standard library only.
 | blowdown | Blowdown Peak (BC_TRAN_26221) | 2320 | Environment Canada swob-realtime (hourly) |
 | greatbear | Great Bear (BC_TRAN_25225) | 1710 | Environment Canada swob-realtime (hourly) |
 | hartspass | Harts Pass SNOTEL (515:WA:SNTL) | 1978 | USDA NRCS SNOTEL |
+| cayoosh | Cayoosh Summit (DriveBC 26224) | 1250 | DriveBC current weather (hourly, whole °C) |
+| coqsummit | Coquihalla Summit (DriveBC 25221) | 1230 | DriveBC current weather (hourly, whole °C) |
+
+Blowdown and Great Bear are part of the BC Ministry of Transportation
+network (BC-TRAN), which stopped appearing in swob-realtime after
+2026-12-15T23:00Z. They stay in the logger and resume on their own if the
+feed comes back. Cayoosh Summit and Coquihalla Summit are the nearest
+Ministry highway stations that DriveBC still publishes.
 
 ## Files
 
@@ -44,6 +54,11 @@ The last 60 days for every station, one object:
   grouped by **UTC date** (a UTC date runs 5 pm to 5 pm Vancouver time
   in winter, so it holds one night and the next afternoon). `max`, `min`,
   `n` = number of readings, `complete` = `true` when `n >= 20`.
+- **DriveBC** (cayoosh, coqsummit): built the same way as swob, by UTC
+  date, from the hourly readings, but `complete` = `true` when `n >= 18`,
+  because GitHub sometimes skips or delays an hourly run. **DriveBC gives
+  air temperature in whole degrees only**, so `max` and `min` are whole
+  numbers.
 - **SNOTEL** (hartspass): `max`, `min` (converted from °F, 1 decimal),
   `hs` snow depth in whole cm (converted from inches, start-of-day value).
 
@@ -53,21 +68,26 @@ The last 60 days for every station, one object:
 Full history of the daily records above, one row per date, never trimmed.
 
 ### `data/hourly/<station>.csv`
-Every hourly reading for the swob stations: `ts` (UTC) and `air_temp`
-(°C), no duplicates.
+Every hourly reading for the swob and DriveBC stations: `ts` (UTC
+observation time reported by the source, not the time it was fetched) and
+`air_temp` (°C), no duplicates. DriveBC only publishes the latest reading,
+so this file gets one row per hourly run.
 
 ### `data/status.json`
-Per station: `source`, `ok` (did the last run succeed), `lastSuccess`,
+Per station: `source`, `ok` (did the last run succeed), `lastAttempt`
+(last fetch, used for the 6-hour spacing), `lastSuccess`,
 `lastError` and `lastErrorAt`, and `days` (days of data the last run
 returned; 0 if it failed). The swob stations also have `readings` (hourly
 readings returned), `apiNewest` (newest `date_tm-value` the API returned
-this run) and `latestReading` (newest timestamp on file).
+this run) and `latestReading` (newest timestamp on file). The DriveBC
+stations carry the same fields plus a `note` that DriveBC gives whole
+degrees only.
 
 Each run asks the swob feed for the last 48 hours, newest first
 (`sortby=-date_tm-value`), following `next` links. If that window is
 empty it fetches whatever the feed still has, so `apiNewest` always shows
-the station's newest reading. If `latestReading` is more than 36 hours
-old, `ok` is `false` and a `stale` note is added: the request worked, but
+the station's newest reading. For the swob and DriveBC stations, if `latestReading` is more than 36
+hours old, `ok` is `false` and a `stale` note is added: the request worked, but
 the station (or the feed) has stopped reporting.
 
 The file is rewritten when the data changed or a source started or stopped
@@ -82,19 +102,21 @@ and the run still exits successfully.
 
 ## Running it by hand
 
-On GitHub: **Actions → Log station readings → Run workflow**.
+On GitHub: **Actions → Log station readings → Run workflow**. Tick
+"Also fetch Environment Canada and SNOTEL now" to skip the 6-hour wait.
 
 Locally, from the repository root:
 
 ```sh
-python logger.py
+python logger.py          # DriveBC, plus EC/SNOTEL if 6 h have passed
+python logger.py --all    # fetch everything now
 git add data && git commit -m "Manual update" && git push
 ```
 
 ## Reading the data without signing in
 
 ```
-https://raw.githubusercontent.com/<user>/mountain-stations/main/data/stations.json
+https://raw.githubusercontent.com/todddscheerer-bit/mountain-stations/main/data/stations.json
 ```
 
 Raw files can be cached for up to about 5 minutes after a commit.

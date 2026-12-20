@@ -2,8 +2,15 @@ name: Log station readings
 
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    # Hourly. DriveBC is fetched every run; Environment Canada and SNOTEL
+    # only when 6 h have passed since their last fetch (see logger.py).
+    - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      all:
+        description: "Also fetch Environment Canada and SNOTEL now, ignoring the 6-hour spacing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,7 +31,7 @@ jobs:
           python-version: "3.12"
 
       - name: Fetch and merge readings
-        run: python logger.py
+        run: python logger.py ${{ inputs.all && '--all' || '' }}
 
       - name: Commit if anything changed
         run: |

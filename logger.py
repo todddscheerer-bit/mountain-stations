@@ -27,6 +27,13 @@ RETRIES = 2           # extra attempts after the first one
 RETRY_WAIT = 30       # seconds between attempts
 KEEP_DAYS = 60        # days of obs kept in stations.json
 COMPLETE_N = {"ec_swob": 20, "drivebc": 18}  # readings for a complete UTC day
+# DriveBC only gives the latest reading, so a missed GitHub run is a missed
+# hour for good. A DriveBC day also counts as complete when it has readings
+# in both windows that set the day's extremes, even with gaps elsewhere:
+# the cold early morning (10-15 UTC, 3-8 am Vancouver) and the warm
+# afternoon (19-23 UTC, noon-4 pm Vancouver).
+COVER_WINDOWS = {"drivebc": ((10, 15), (19, 23))}
+COVER_MIN_N = 8       # and at least this many readings in the day
 SLOW_EVERY_H = 6      # EC + SNOTEL are fetched at most every 6 h; DriveBC every run
 USER_AGENT = "mountain-stations-logger/1.0"
 
@@ -49,6 +56,7 @@ SNOTEL = (
 )
 DRIVEBC = "https://drivebc.ca/api/weather/current/"   # all stations, latest reading
 DRIVEBC_NOTE = "DriveBC gives air temperature in whole degrees only"
+DRIVEBC_COORDS = {}   # code -> (lat, lon), filled from the feed each run
 
 # station id -> metadata. "kind" decides how it is fetched and stored.
 STATIONS = {
@@ -234,14 +242,30 @@ def merge_hourly(sid, new):
     return rows, changed
 
 
-def daily_from_hourly(rows, complete_n):
-    days = {}
+def daily_from_hourly(rows, complete_n, windows=None):
+    days, hours = {}, {}
     for r in rows:
         if r["air_temp"] is None:
             continue
-        days.setdefault(r["ts"][:10], []).append(r["air_temp"])
+        d = r["ts"][:10]
+        days.setdefault(d, []).append(r["air_temp"])
+        hours.setdefault(d, set()).add(int(r["ts"][11:13]))
+
+    def complete(d, v):
+        if len(v) >= complete_n:
+            return True
+        if not windows or len(v) < COVER_MIN_N:
+            return False
+        return all(any(lo <= h <= hi for h in hours[d]) for lo, hi in windows)
+
+    last_d = max(days) if days else None
+
+    def done(d, v):
+        # The newest UTC day is still in progress until its last hour is in.
+        return complete(d, v) and (d != last_d or len(v) >= complete_n or 23 in hours[d])
+
     return [{"d": d, "max": max(v), "min": min(v), "n": len(v),
-             "complete": len(v) >= complete_n} for d, v in sorted(days.items())]
+             "complete": done(d, v)} for d, v in sorted(days.items())]
 
 
 def parse_drivebc(text, code):
@@ -259,6 +283,9 @@ def parse_drivebc(text, code):
         t = t.astimezone(dt.timezone.utc)
         if t > dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=10):
             raise ValueError(f"observation time {issued} is in the future")
+        coords = (s.get("location") or {}).get("coordinates") or []
+        if len(coords) == 2 and None not in coords:
+            DRIVEBC_COORDS[code] = (round(float(coords[1]), 5), round(float(coords[0]), 5))
         return [{"ts": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
                  "air_temp": num(s.get("air_temperature"))}]
     raise ValueError(f"station {code} not in DriveBC feed")
@@ -317,6 +344,10 @@ def main():
             old_status = json.load(f).get("sources", {})
 
     status, stations_out, data_changed = {}, {}, False
+    old_stations_any = {}
+    if os.path.exists(os.path.join(DATA, "stations.json")):
+        with open(os.path.join(DATA, "stations.json"), encoding="utf-8") as f:
+            old_stations_any = json.load(f).get("stations") or {}
     cutoff = (today - dt.timedelta(days=KEEP_DAYS - 1)).isoformat()
 
     for sid, st in STATIONS.items():
@@ -351,7 +382,7 @@ def main():
                     readings = parse_drivebc(drivebc_text(), st["code"])
                 rows, ch = merge_hourly(sid, readings)
                 data_changed |= ch
-                new = daily_from_hourly(rows, COMPLETE_N[kind])
+                new = daily_from_hourly(rows, COMPLETE_N[kind], COVER_WINDOWS.get(kind))
                 api_newest = max((r["ts"] for r in readings), default=None)
                 log(f"  newest observation time from source: {api_newest} ({len(readings)} readings)")
                 s["readings"] = len(readings)
@@ -390,6 +421,12 @@ def main():
         stations_out[sid] = {"name": st["name"], "elev": st["elev"],
                              "source": SOURCE_LABEL[kind],
                              "obs": [r for r in history if r["d"] >= cutoff]}
+        if kind == "drivebc":
+            ll = DRIVEBC_COORDS.get(st["code"])
+            old = (old_stations_any.get(sid) or {})
+            lat, lon = ll if ll else (old.get("lat"), old.get("lon"))
+            if lat is not None and lon is not None:
+                stations_out[sid]["lat"], stations_out[sid]["lon"] = lat, lon
 
     # stations.json: compare without the timestamp so a run that found
     # nothing new leaves the file (and the repo) untouched.

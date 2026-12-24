@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-23T16:45:59-07:00",
+ "updatedAt": "2026-12-23T18:11:17-07:00",
  "stations": {
   "lillooet": {
    "name": "Lillooet",
@@ -660,6 +660,13 @@
      "min": -16.0,
      "n": 15,
      "complete": false
+    },
+    {
+     "d": "2026-12-24",
+     "max": -4.0,
+     "min": -4.0,
+     "n": 1,
+     "complete": false
     }
    ]
   },
@@ -694,6 +701,13 @@
      "max": -1.0,
      "min": -10.0,
      "n": 15,
+     "complete": false
+    },
+    {
+     "d": "2026-12-24",
+     "max": -2.0,
+     "min": -2.0,
+     "n": 1,
      "complete": false
     }
    ]

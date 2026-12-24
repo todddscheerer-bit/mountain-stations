@@ -2,12 +2,11 @@ name: Log station readings
 
 on:
   schedule:
-    # Three times an hour, because GitHub skips or delays some scheduled
-    # runs and DriveBC only gives its latest reading. A run that finds
-    # nothing new commits nothing. DriveBC is fetched every run; Environment
-    # Canada and SNOTEL only when 6 h have passed since their last fetch
-    # (see logger.py).
-    - cron: "7,27,47 * * * *"
+    # Every 2 hours (even UTC hours, so DriveBC gets an early-morning and an
+    # afternoon reading each day). A run that finds nothing new commits
+    # nothing. DriveBC is fetched every run; Environment Canada and SNOTEL
+    # only when 6 h have passed since their last fetch (see logger.py).
+    - cron: "7 */2 * * *"
   workflow_dispatch:
     inputs:
       all:

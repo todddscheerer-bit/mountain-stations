@@ -2,7 +2,7 @@
 
 A small logger for valley and mountain weather stations around the
 Sea-to-Sky / Coast Mountains and the North Cascades. A GitHub Actions
-workflow runs `logger.py` three times an hour (`7,27,47 * * * *` UTC), merges new
+workflow runs `logger.py` every 2 hours (`7 */2 * * *` UTC), merges new
 readings into the files under `data/`, and commits only when something
 changed. DriveBC is fetched on every run; Environment Canada and SNOTEL
 are fetched only when 6 hours have passed since their last fetch, so
@@ -21,8 +21,8 @@ Python 3.9+, standard library only.
 | blowdown | Blowdown Peak (BC_TRAN_26221) | 2320 | Environment Canada swob-realtime (hourly) |
 | greatbear | Great Bear (BC_TRAN_25225) | 1710 | Environment Canada swob-realtime (hourly) |
 | hartspass | Harts Pass SNOTEL (515:WA:SNTL) | 1978 | USDA NRCS SNOTEL |
-| cayoosh | Cayoosh Summit (DriveBC 26224) | 1250 | DriveBC current weather (hourly, whole °C) |
-| coqsummit | Coquihalla Summit (DriveBC 25221) | 1230 | DriveBC current weather (hourly, whole °C) |
+| cayoosh | Cayoosh Summit (DriveBC 26224) | 1250 | DriveBC current weather (every 2 h, whole °C) |
+| coqsummit | Coquihalla Summit (DriveBC 25221) | 1230 | DriveBC current weather (every 2 h, whole °C) |
 
 Blowdown and Great Bear are part of the BC Ministry of Transportation
 network (BC-TRAN), which stopped appearing in swob-realtime after
@@ -55,10 +55,10 @@ The last 60 days for every station, one object:
   so it holds one night and the next afternoon). `max`, `min`,
   `n` = number of readings, `complete` = `true` when `n >= 20`.
 - **DriveBC** (cayoosh, coqsummit): built the same way as swob, by UTC
-  date, from the hourly readings. DriveBC only gives its latest reading,
-  so a run GitHub skips is an hour lost for good; the workflow therefore
-  runs three times an hour. `complete` = `true` when `n >= 18`, or when
-  the day has at least 8 readings including one in the early morning
+  date, from the readings. DriveBC only gives its latest reading and the
+  workflow runs every 2 hours, so a day has at most 12 readings and the
+  true high or low can fall between them. `complete` = `true` when
+  `n >= 18`, or when the day has at least 6 readings including one in the early morning
   (10-15 UTC, 3-8 am Vancouver) and one in the afternoon (19-23 UTC,
   noon-4 pm), the hours that set the low and the high. The newest day
   stays `false` until its 23 UTC reading is in. These stations also carry
@@ -74,10 +74,10 @@ The last 60 days for every station, one object:
 Full history of the daily records above, one row per date, never trimmed.
 
 ### `data/hourly/<station>.csv`
-Every hourly reading for the swob and DriveBC stations: `ts` (UTC
+Every reading for the swob (hourly) and DriveBC stations: `ts` (UTC
 observation time reported by the source, not the time it was fetched) and
 `air_temp` (°C), no duplicates. DriveBC only publishes the latest reading,
-so this file gets one row per hourly run.
+so this file gets one row per run, every 2 hours.
 
 ### `data/status.json`
 Per station: `source`, `ok` (did the last run succeed), `lastAttempt`

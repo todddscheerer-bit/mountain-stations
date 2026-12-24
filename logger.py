@@ -27,13 +27,13 @@ RETRIES = 2           # extra attempts after the first one
 RETRY_WAIT = 30       # seconds between attempts
 KEEP_DAYS = 60        # days of obs kept in stations.json
 COMPLETE_N = {"ec_swob": 20, "drivebc": 18}  # readings for a complete UTC day
-# DriveBC only gives the latest reading, so a missed GitHub run is a missed
-# hour for good. A DriveBC day also counts as complete when it has readings
+# DriveBC only gives the latest reading, and the workflow runs every 2 hours,
+# so a day has at most 12 readings. A DriveBC day also counts as complete when it has readings
 # in both windows that set the day's extremes, even with gaps elsewhere:
 # the cold early morning (10-15 UTC, 3-8 am Vancouver) and the warm
 # afternoon (19-23 UTC, noon-4 pm Vancouver).
 COVER_WINDOWS = {"drivebc": ((10, 15), (19, 23))}
-COVER_MIN_N = 8       # and at least this many readings in the day
+COVER_MIN_N = 6       # and at least this many readings in the day
 SLOW_EVERY_H = 6      # EC + SNOTEL are fetched at most every 6 h; DriveBC every run
 USER_AGENT = "mountain-stations-logger/1.0"
 

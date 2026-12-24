@@ -2,7 +2,7 @@
 
 A small logger for valley and mountain weather stations around the
 Sea-to-Sky / Coast Mountains and the North Cascades. A GitHub Actions
-workflow runs `logger.py` every hour (`17 * * * *` UTC), merges new
+workflow runs `logger.py` three times an hour (`7,27,47 * * * *` UTC), merges new
 readings into the files under `data/`, and commits only when something
 changed. DriveBC is fetched on every run; Environment Canada and SNOTEL
 are fetched only when 6 hours have passed since their last fetch, so
@@ -55,9 +55,15 @@ The last 60 days for every station, one object:
   so it holds one night and the next afternoon). `max`, `min`,
   `n` = number of readings, `complete` = `true` when `n >= 20`.
 - **DriveBC** (cayoosh, coqsummit): built the same way as swob, by UTC
-  date, from the hourly readings, but `complete` = `true` when `n >= 18`,
-  because GitHub sometimes skips or delays an hourly run. **DriveBC gives
-  air temperature in whole degrees only**, so `max` and `min` are whole
+  date, from the hourly readings. DriveBC only gives its latest reading,
+  so a run GitHub skips is an hour lost for good; the workflow therefore
+  runs three times an hour. `complete` = `true` when `n >= 18`, or when
+  the day has at least 8 readings including one in the early morning
+  (10-15 UTC, 3-8 am Vancouver) and one in the afternoon (19-23 UTC,
+  noon-4 pm), the hours that set the low and the high. The newest day
+  stays `false` until its 23 UTC reading is in. These stations also carry
+  `lat` and `lon`, taken from the DriveBC feed. **DriveBC gives air
+  temperature in whole degrees only**, so `max` and `min` are whole
   numbers.
 - **SNOTEL** (hartspass): `max`, `min` (converted from °F, 1 decimal),
   `hs` snow depth in whole cm (converted from inches, start-of-day value).

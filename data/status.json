@@ -1,10 +1,10 @@
 {
- "updatedAt": "2026-12-25T01:51:22-07:00",
+ "updatedAt": "2026-12-25T03:43:41-07:00",
  "sources": {
   "lillooet": {
    "source": "Environment Canada climate-daily",
-   "lastAttempt": "2026-12-24T21:53:26-07:00",
-   "lastSuccess": "2026-12-24T21:53:26-07:00",
+   "lastAttempt": "2026-12-25T03:43:41-07:00",
+   "lastSuccess": "2026-12-25T03:43:41-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 15,
@@ -12,8 +12,8 @@
   },
   "pemberton": {
    "source": "Environment Canada climate-daily",
-   "lastAttempt": "2026-12-24T21:53:26-07:00",
-   "lastSuccess": "2026-12-24T21:53:26-07:00",
+   "lastAttempt": "2026-12-25T03:43:41-07:00",
+   "lastSuccess": "2026-12-25T03:43:41-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 15,
@@ -21,8 +21,8 @@
   },
   "callaghan": {
    "source": "Environment Canada climate-daily",
-   "lastAttempt": "2026-12-24T21:53:26-07:00",
-   "lastSuccess": "2026-12-24T21:53:26-07:00",
+   "lastAttempt": "2026-12-25T03:43:41-07:00",
+   "lastSuccess": "2026-12-25T03:43:41-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 15,
@@ -30,8 +30,8 @@
   },
   "squamish": {
    "source": "Environment Canada climate-daily",
-   "lastAttempt": "2026-12-24T21:53:26-07:00",
-   "lastSuccess": "2026-12-24T21:53:26-07:00",
+   "lastAttempt": "2026-12-25T03:43:41-07:00",
+   "lastSuccess": "2026-12-25T03:43:41-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 15,
@@ -39,8 +39,8 @@
   },
   "blowdown": {
    "source": "Environment Canada swob-realtime",
-   "lastAttempt": "2026-12-24T21:53:26-07:00",
-   "lastSuccess": "2026-12-24T21:53:26-07:00",
+   "lastAttempt": "2026-12-25T03:43:41-07:00",
+   "lastSuccess": "2026-12-25T03:43:41-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 1,
@@ -52,8 +52,8 @@
   },
   "greatbear": {
    "source": "Environment Canada swob-realtime",
-   "lastAttempt": "2026-12-24T21:53:26-07:00",
-   "lastSuccess": "2026-12-24T21:53:26-07:00",
+   "lastAttempt": "2026-12-25T03:43:41-07:00",
+   "lastSuccess": "2026-12-25T03:43:41-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 1,
@@ -65,8 +65,8 @@
   },
   "hartspass": {
    "source": "USDA NRCS SNOTEL",
-   "lastAttempt": "2026-12-24T21:53:26-07:00",
-   "lastSuccess": "2026-12-24T21:53:26-07:00",
+   "lastAttempt": "2026-12-25T03:43:41-07:00",
+   "lastSuccess": "2026-12-25T03:43:41-07:00",
    "lastError": "HTTPError: HTTP Error 404: Not Found",
    "lastErrorAt": "2026-12-19T22:50:06-08:00",
    "days": 14,
@@ -74,29 +74,29 @@
   },
   "cayoosh": {
    "source": "DriveBC (BC Ministry of Transportation)",
-   "lastAttempt": "2026-12-25T01:51:22-07:00",
-   "lastSuccess": "2026-12-25T01:51:22-07:00",
+   "lastAttempt": "2026-12-25T03:43:41-07:00",
+   "lastSuccess": "2026-12-25T03:43:41-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 1,
    "ok": true,
    "note": "DriveBC gives air temperature in whole degrees only",
    "readings": 1,
-   "apiNewest": "2026-12-25T08:00:00Z",
-   "latestReading": "2026-12-25T08:00:00Z"
+   "apiNewest": "2026-12-25T10:00:00Z",
+   "latestReading": "2026-12-25T10:00:00Z"
   },
   "coqsummit": {
    "source": "DriveBC (BC Ministry of Transportation)",
-   "lastAttempt": "2026-12-25T01:51:22-07:00",
-   "lastSuccess": "2026-12-25T01:51:22-07:00",
+   "lastAttempt": "2026-12-25T03:43:41-07:00",
+   "lastSuccess": "2026-12-25T03:43:41-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 1,
    "ok": true,
    "note": "DriveBC gives air temperature in whole degrees only",
    "readings": 1,
-   "apiNewest": "2026-12-25T08:00:00Z",
-   "latestReading": "2026-12-25T08:00:00Z"
+   "apiNewest": "2026-12-25T10:00:00Z",
+   "latestReading": "2026-12-25T10:00:00Z"
   }
  }
 }

@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-26T07:31:13-07:00",
+ "updatedAt": "2026-12-26T09:34:42-07:00",
  "sources": {
   "lillooet": {
    "source": "Environment Canada climate-daily",
@@ -74,29 +74,29 @@
   },
   "cayoosh": {
    "source": "DriveBC (BC Ministry of Transportation)",
-   "lastAttempt": "2026-12-26T07:31:13-07:00",
-   "lastSuccess": "2026-12-26T07:31:13-07:00",
+   "lastAttempt": "2026-12-26T09:34:42-07:00",
+   "lastSuccess": "2026-12-26T09:34:42-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 1,
    "ok": true,
    "note": "DriveBC gives air temperature in whole degrees only",
    "readings": 1,
-   "apiNewest": "2026-12-26T14:00:00Z",
-   "latestReading": "2026-12-26T14:00:00Z"
+   "apiNewest": "2026-12-26T16:00:00Z",
+   "latestReading": "2026-12-26T16:00:00Z"
   },
   "coqsummit": {
    "source": "DriveBC (BC Ministry of Transportation)",
-   "lastAttempt": "2026-12-26T07:31:13-07:00",
-   "lastSuccess": "2026-12-26T07:31:13-07:00",
+   "lastAttempt": "2026-12-26T09:34:42-07:00",
+   "lastSuccess": "2026-12-26T09:34:42-07:00",
    "lastError": null,
    "lastErrorAt": null,
    "days": 1,
    "ok": true,
    "note": "DriveBC gives air temperature in whole degrees only",
    "readings": 1,
-   "apiNewest": "2026-12-26T14:00:00Z",
-   "latestReading": "2026-12-26T14:00:00Z"
+   "apiNewest": "2026-12-26T16:00:00Z",
+   "latestReading": "2026-12-26T16:00:00Z"
   }
  }
 }
